@@ -1,0 +1,414 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>AI Processor Datapath</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: one engineering drawing sheet. Title block on top, the drawing as the hero, reference tables below. */
+:root{
+  --paper:#f7f8f4; --sheet:#ffffff; --grid:#e6eae0; --ink:#1d2433; --ink2:#46506a; --muted:#7a8296; --line:#d3d8cc; --off:#b9bfb2;
+  --pc:#1a8a4a; --inst:#6a3fd6; --data:#1763c9; --ctrl:#d4570b; --ai:#c42a66; --relu:#0b7f8f;
+  --pc-s:#e3f4e9; --inst-s:#eee8fc; --data-s:#e5eefb; --ctrl-s:#fdeee3; --ai-s:#fbe6ee; --relu-s:#e1f3f5;
+  --f-sans:"IBM Plex Sans Condensed",ui-sans-serif,system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --paper:#0f1522; --sheet:#141c2c; --grid:#1b2538; --ink:#e4e9f4; --ink2:#b5bfd4; --muted:#8590a8; --line:#2a3550; --off:#3a4560;
+    --pc:#4cc985; --inst:#a88bff; --data:#62a6ff; --ctrl:#ff9a52; --ai:#ff6d9f; --relu:#3fd0e0;
+    --pc-s:#14301f; --inst-s:#251d44; --data-s:#152843; --ctrl-s:#3a2414; --ai-s:#3d1a2a; --relu-s:#10313a;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0f1522; --sheet:#141c2c; --grid:#1b2538; --ink:#e4e9f4; --ink2:#b5bfd4; --muted:#8590a8; --line:#2a3550; --off:#3a4560;
+  --pc:#4cc985; --inst:#a88bff; --data:#62a6ff; --ctrl:#ff9a52; --ai:#ff6d9f; --relu:#3fd0e0;
+  --pc-s:#14301f; --inst-s:#251d44; --data-s:#152843; --ctrl-s:#3a2414; --ai-s:#3d1a2a; --relu-s:#10313a;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 var(--f-sans);
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:24px 24px}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 48px;display:grid;gap:22px}
+.wrap>*{min-width:0}
+.mono{font-family:var(--f-mono)}
+h1,h2,h3{text-wrap:balance;margin:0}
+/* title block */
+.tblock{display:grid;grid-template-columns:minmax(0,1fr) auto;border:2px solid var(--ink);background:var(--sheet)}
+.tblock .main{padding:16px 18px;border-right:2px solid var(--ink)}
+.tblock .eyebrow{font:600 12px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.tblock h1{font:700 clamp(26px,4vw,38px)/1.05 var(--f-sans);letter-spacing:-.01em;margin:4px 0 6px}
+.tblock p{margin:0;color:var(--ink2);max-width:62ch}
+.tblock .meta{display:grid;grid-template-rows:repeat(4,auto);font:500 12.5px var(--f-mono)}
+.tblock .meta div{padding:8px 14px;border-bottom:1px solid var(--ink);display:flex;justify-content:space-between;gap:18px}
+.tblock .meta div:last-child{border-bottom:none}
+.tblock .meta span{color:var(--muted)}
+@media (max-width:700px){.tblock{grid-template-columns:minmax(0,1fr)}.tblock .main{border-right:none;border-bottom:2px solid var(--ink)}}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--ink2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:22px;height:3px;border-radius:2px;display:inline-block}
+.legend .dot{width:8px;height:8px;border-radius:50%;background:var(--ink)}
+/* sheet */
+.sheet{background:var(--sheet);border:1.5px solid var(--line);border-radius:4px}
+.sheet .hd{padding:14px 16px 0;display:grid;gap:10px}
+.sheet h2{font:700 20px var(--f-sans)}
+.sub{color:var(--muted);font-size:14px;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{font:600 13px var(--f-mono);padding:7px 11px;border-radius:4px;border:1.5px solid var(--line);background:var(--sheet);color:var(--ink);cursor:pointer}
+.chips button:hover{border-color:var(--ink2)}
+.chips button:focus-visible{outline:2px solid var(--data);outline-offset:2px}
+.chips button[aria-pressed="true"]{background:var(--ink);color:var(--sheet);border-color:var(--ink)}
+.chips button.ai[aria-pressed="true"]{background:var(--ai);border-color:var(--ai);color:#fff}
+.chips .sep{width:1px;background:var(--line);margin:0 4px}
+.info{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;font-size:14px}
+.info b{font:700 16px var(--f-mono)}
+.info .say{color:var(--ink2)}
+.draw{overflow-x:auto;padding:6px 8px 10px;-webkit-overflow-scrolling:touch}
+.draw svg{display:block;width:100%;min-width:1040px;height:auto}
+.hint{font-size:12.5px;color:var(--muted);padding:0 16px 14px}
+/* svg */
+svg text{font-family:var(--f-sans);fill:var(--ink)}
+.w{fill:none;stroke:var(--off);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;transition:stroke .25s,stroke-width .25s}
+.all .w.k-pc{stroke:var(--pc)} .all .w.k-inst{stroke:var(--inst)} .all .w.k-data{stroke:var(--data)} .all .w.k-ctrl{stroke:var(--ctrl)} .all .w.k-ai{stroke:var(--ai)}
+.w.on{stroke-width:2.8;stroke-dasharray:8 5;animation:flow .9s linear infinite}
+.w.on.k-pc{stroke:var(--pc)} .w.on.k-inst{stroke:var(--inst)} .w.on.k-data{stroke:var(--data)} .w.on.k-ctrl{stroke:var(--ctrl)} .w.on.k-ai{stroke:var(--ai)}
+@keyframes flow{to{stroke-dashoffset:-13}}
+.c rect,.c path,.c ellipse{fill:var(--sheet);stroke:var(--ink2);stroke-width:1.5;transition:fill .25s,stroke .25s}
+.c.ai rect,.c.ai ellipse{stroke:var(--ai)} .c.relu path{stroke:var(--relu)} .c.cu ellipse{stroke:var(--ctrl)}
+.c.on rect,.c.on path,.c.on ellipse{fill:var(--data-s);stroke:var(--ink)}
+.c.ai.on rect,.c.ai.on ellipse{fill:var(--ai-s);stroke:var(--ai)} .c.relu.on path{fill:var(--relu-s)} .c.cu.on ellipse{fill:var(--ctrl-s)}
+.c text{font-size:11px;fill:var(--ink2)} .c text.t{font-weight:700;font-size:12.5px;fill:var(--ink)}
+.c text.mi{font:600 10px var(--f-mono);fill:var(--muted)}
+.dim .c:not(.on){opacity:.55}
+.lb{font:500 10px var(--f-mono);fill:var(--inst);paint-order:stroke;stroke:var(--sheet);stroke-width:3.5px;stroke-linejoin:round}
+.lb.d{fill:var(--data)} .lb.a{fill:var(--ai)} .lb.g{fill:var(--muted)} .lb.p{fill:var(--pc)}
+.sig{font:600 11px var(--f-mono);fill:var(--ctrl);paint-order:stroke;stroke:var(--sheet);stroke-width:3.5px;stroke-linejoin:round}
+.sig .v{fill:var(--ink)}
+.sig.off{fill:var(--muted)}
+.wm line{stroke:var(--ink2);stroke-width:1.2} .wm text{font:600 9.5px var(--f-mono);fill:var(--ink2);paint-order:stroke;stroke:var(--sheet);stroke-width:3px}
+.jd{fill:var(--ink2)}
+.arm{stroke:var(--ctrl);stroke-width:1.5;fill:none}
+.armlb{font:600 11px var(--f-mono);fill:var(--ctrl)}
+.armlb.off{fill:var(--muted)}
+.armlb .v{fill:var(--ink);font-weight:700}
+/* reference */
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px}
+@media (max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.pad{padding:16px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th{text-align:left;font:600 11.5px var(--f-mono);color:var(--muted);padding:7px 8px;border-bottom:1.5px solid var(--ink);white-space:nowrap}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:none}
+td.c{text-align:center;font:600 13px var(--f-mono)}
+td.one{color:var(--ctrl)} td.x{color:var(--muted)}
+tr.sel td{background:var(--ctrl-s)}
+td.op{font:700 13px var(--f-mono)}
+.note{font-size:12.5px;color:var(--muted);margin:10px 0 0}
+.codes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:10px}
+@media (max-width:560px){.codes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.code{border:1.5px solid var(--line);border-radius:4px;padding:8px 10px}
+.code .n{font:700 18px var(--f-mono)}
+.code .s{font:600 12px var(--f-mono);color:var(--muted)}
+.code .w{font-size:12.5px}
+.ents{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.ent{border:1.5px solid var(--line);border-radius:4px;padding:12px;background:var(--sheet)}
+.ent.m3{border-color:var(--ai)}
+.ent h3{font:700 14px var(--f-mono)}
+.ent .who{font-size:12px;color:var(--muted);margin:2px 0 8px}
+.ent.m3 .who{color:var(--ai);font-weight:600}
+.ports{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:2px 10px;font:500 12px var(--f-mono)}
+.ports .in{color:var(--data)} .ports .out{color:var(--ai)} .ports .wd{color:var(--muted)}
+.fmt{display:grid;gap:12px}
+.fr .nm{font:600 12.5px var(--f-mono);margin-bottom:4px}
+.fr .nm span{color:var(--muted);font-weight:500}
+.bits{display:flex;gap:2px}
+.bits div{flex:var(--n);min-width:0;padding:5px 2px;text-align:center;font:600 11px var(--f-mono);color:#fff;border-radius:3px;background:var(--bc);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bits div.x{background:var(--grid);color:var(--muted)}
+.checks{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.checks li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;font-size:14px}
+.checks .ok{width:18px;height:18px;border-radius:50%;background:var(--pc);color:#fff;font:700 11px/18px var(--f-mono);text-align:center;margin-top:2px}
+.checks .fix{background:var(--ctrl)}
+.pass{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.pass span{font:600 12px var(--f-mono);padding:4px 9px;border-radius:999px;background:var(--pc-s);color:var(--pc)}
+@media (prefers-reduced-motion: reduce){.w.on{animation:none;stroke-dasharray:none}}
+</style>
+
+<div class="wrap">
+
+<header class="tblock">
+  <div class="main">
+    <div class="eyebrow">CEN468 · end-term project · Phase 1 drawing, cleaned up</div>
+    <h1>Control + Datapath</h1>
+    <p>Member 2's drawing, redrawn wire for wire with the same names. Pick an instruction to see which wires it uses and what every control signal is set to.</p>
+  </div>
+  <div class="meta">
+    <div><span>design</span>16-bit, single-cycle, Harvard</div>
+    <div><span>ROM</span>256 × 16 · PC 8 bits</div>
+    <div><span>RAM</span>512 × 16 · R0–R7 × 16</div>
+    <div><span>status</span>simulated · all 10 pass</div>
+  </div>
+</header>
+
+<div class="legend">
+  <span><i style="background:var(--pc)"></i>PC path (8 bits)</span>
+  <span><i style="background:var(--inst)"></i>instruction fields</span>
+  <span><i style="background:var(--data)"></i>data (16 bits)</span>
+  <span><i style="background:var(--ai)"></i>VADD + DOT</span>
+  <span><i style="background:var(--ctrl)"></i>control / branch</span>
+  <span><i class="dot"></i>dot = wires are connected (a crossing without a dot is not)</span>
+</div>
+
+<section class="sheet">
+  <div class="hd">
+    <h2>The drawing</h2>
+    <div class="chips" id="chips" role="group" aria-label="Pick an instruction"></div>
+    <div class="info" id="info"></div>
+  </div>
+  <div class="draw"><svg id="dp" viewBox="0 0 1400 910" role="img" aria-label="Control and datapath drawing"></svg></div>
+  <div class="hint">On a phone, swipe the drawing sideways. Slashes with a number show how many wires a bus has.</div>
+</section>
+
+<div class="grid2">
+  <section class="sheet pad">
+    <h2>Control signals</h2>
+    <p class="sub">What the control unit sends out for each opcode. X = don't care (the VHDL sets it to 0).</p>
+    <div class="scroll" style="margin-top:10px"><table id="ctab"></table></div>
+  </section>
+  <section class="sheet pad">
+    <h2>DataWriteSel codes</h2>
+    <p class="sub">The 5-input mux in front of the register file's Data write. 5 inputs need a 3-bit select, because 2 bits can only pick 1 of 4.</p>
+    <div class="codes">
+      <div class="code"><div class="n">0</div><div class="s">000</div><div class="w">ALU res</div></div>
+      <div class="code"><div class="n">1</div><div class="s">001</div><div class="w">RELU</div></div>
+      <div class="code"><div class="n">2</div><div class="s">010</div><div class="w">RAM Data Out</div></div>
+      <div class="code"><div class="n">3</div><div class="s">011</div><div class="w">VADDResult</div></div>
+      <div class="code"><div class="n">4</div><div class="s">100</div><div class="w">DOTResult</div></div>
+    </div>
+    <p class="note">Codes 101, 110 and 111 are unused. The VHDL sends 0000 for them.</p>
+    <h2 style="margin-top:18px">Instruction formats</h2>
+    <div class="fmt" id="fmts" style="margin-top:10px"></div>
+  </section>
+</div>
+
+<section class="sheet pad">
+  <h2>Entity and port names</h2>
+  <p class="sub">One file per box. Port names come from the drawing, so every port map in Processor.vhd connects by the same name. Pink = Member 3's files from the team plan.</p>
+  <div class="ents" id="ents" style="margin-top:12px"></div>
+</section>
+
+<section class="sheet pad">
+  <h2>Design check</h2>
+  <p class="sub">Every wire in the drawing was built in VHDL and run with a 17-cycle test program.</p>
+  <ul class="checks" style="margin-top:12px">
+    <li><span class="ok">✓</span><span>Register fields work for every format: Read reg a = Instr[8:6], Read reg b = RegBSel mux (Instr[5:3] or Instr[11:9]), Write reg = Instr[11:9]. STORE and BEQ read their [11:9] register through RegBSel = 1.</span></li>
+    <li><span class="ok">✓</span><span>BEQ target: Instr[5:0] is zero-extended to 8 bits and goes straight into the PC (lines 0–63). The mux picks it only when BEQSignal AND Z = 1.</span></li>
+    <li><span class="ok">✓</span><span>J: Instr[11:4] is exactly 8 bits, the size of the PC.</span></li>
+    <li><span class="ok">✓</span><span>VADD and DOT read A = Read data A and B = Read data B directly. RELU is a mux with select Rs[15].</span></li>
+    <li><span class="ok">✓</span><span>RAM: Write Data = Read data B, Address = Instr[8:0]. No MemRead is needed, because the RAM reads with no clock.</span></li>
+    <li><span class="ok fix">!</span><span>Small label fix: in the VADD output box, the bit labels should be 15 · 12 · 11 · 8 · 7 · 4 · 3 · 0. The drawing shows "8" where the lane boundary is 7.</span></li>
+  </ul>
+  <div class="pass"><span>ADD ✓</span><span>SUB ✓</span><span>ADDI ✓</span><span>LOAD ✓</span><span>STORE ✓</span><span>BEQ taken ✓</span><span>BEQ not taken ✓</span><span>J ✓</span><span>VADD ✓</span><span>DOT ✓</span><span>RELU + and − ✓</span><span>neuron y = 4 ✓</span></div>
+</section>
+
+</div>
+
+<script>
+(function(){
+const NS='http://www.w3.org/2000/svg';
+const svg=document.getElementById('dp');
+function E(t,a,p,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;(p||svg).appendChild(e);return e;}
+
+/* ---------- wires: id, path, kind ---------- */
+const DOTROWS=[20,64,108,152], VROWS=[210,248,286,324];
+const LANES=['15:12','11:8','7:4','3:0'];
+let aTaps='M700 450 V25',bTaps='M715 540 V18';
+DOTROWS.forEach(y=>{aTaps+=` M700 ${y+26} H800`;bTaps+=` M715 ${y+10} H800`;});
+VROWS.forEach(y=>{aTaps+=` M700 ${y+22} H800`;bTaps+=` M715 ${y+8} H800`;});
+const W={
+ jmp_pc:['M40 650 H20 V480 H110','pc'], pc_rom:['M170 460 H260','pc'], pc_add:['M180 460 V315 H190','pc'], one_add:['M160 338 H190','pc'],
+ add_br:['M230 325 H245 V715 H224','pc'], br_jmp:['M200 735 H150 V670 H64','pc'], zext_br:['M265 755 H224','pc'],
+ i_jaddr:['M430 625 H64','inst'], i_zext:['M430 755 H335','inst'],
+ and_br:['M330 880 H212 V770','ctrl'], z_and:['M1000 530 H1040 V872 H365','ctrl'], beq_in:['M425 888 H365','ctrl'],
+ rom_bus:['M400 480 H430','inst'], bus:['M430 190 V760','inst'], i_op:['M430 190 H250 V148','inst'],
+ i_ra:['M430 440 H500','inst'], i_rb0:['M430 475 H455','inst'], i_rb1:['M430 505 H455','inst'], rb_rf:['M475 490 H500','inst'],
+ i_wr:['M430 530 H500','inst'], i_imm:['M430 640 H745','inst'], se_mux:['M815 640 H828 V555 H840','data'], i_addr:['M1108 500 H1150','inst'],
+ dws_rf:['M700 765 H470 V575 H500','data'],
+ rda1:['M660 450 H700','data'], rda2:['M700 450 H880','data'], rda3:['M880 450 H900','data'],
+ rdb1:['M660 540 H715','data'], rdb2:['M715 540 H730','data'], rdb3:['M730 540 H820 V515 H840','data'], mux_in2:['M864 535 H900','data'],
+ a_bus:[aTaps,'data'], b_bus:[bTaps,'data'],
+ relu_in:['M880 450 V405 H1045 V455 H1060','data'], relu_zero:['M1036 485 H1060','data'],
+ ram_wd:['M730 540 V395 H1130 V470 H1150','data'],
+ alu_res:['M1000 470 H1020 V715 H724','data'], relu_out:['M1084 470 H1100 V740 H724','data'], ram_out:['M1150 570 H1130 V765 H724','data'],
+ vadd_int:['M880 225 H1000 M880 263 H1000 M880 301 H1000 M880 339 H1000','ai'], vadd_out:['M1060 282 H1340 V790 H724','ai'],
+ dot_int:['M880 38 H920 V52 H940 M880 82 H920 V68 H940 M880 126 H920 V140 H940 M880 170 H920 V156 H940 M1010 60 H1030 V96 H1050 M1010 148 H1030 V112 H1050 M1120 104 H1140','ai'],
+ dot_out:['M1240 104 H1370 V815 H724','ai']
+};
+const gw=E('g',{}),gc=E('g',{}),gl=E('g',{}),gs=E('g',{});
+const w={};for(const id in W)w[id]=E('path',{d:W[id][0],class:'w k-'+W[id][1]},gw);
+
+/* ---------- components ---------- */
+const c={};
+function box(id,x,y,wd,h,lines,cls,ty){const g=E('g',{class:'c'+(cls?' '+cls:'')},gc);c[id]=g;E('rect',{x,y,width:wd,height:h,rx:4},g);
+ const y0=ty||(y+h/2-(lines.length-1)*7+4);lines.forEach((s,i)=>E('text',{x:x+wd/2,y:y0+i*14,'text-anchor':'middle',class:i?'':'t'},g,s));return g;}
+function mux(id,x,y,wd,h,ins,left,cls){const g=E('g',{class:'c'+(cls?' '+cls:'')},gc);c[id]=g;
+ const d=left?`M${x} ${y} L${x+wd} ${y+10} L${x+wd} ${y+h-10} L${x} ${y+h} Z`:`M${x} ${y+10} L${x+wd} ${y} L${x+wd} ${y+h} L${x} ${y+h-10} Z`;
+ E('path',{d},g);ins.forEach(([l,yy])=>E('text',{x:left?x+4:x+wd-4,y:yy+3.5,'text-anchor':left?'start':'end',class:'mi'},g,l));return g;}
+function oval(id,cx,cy,rx,ry,lines,cls){const g=E('g',{class:'c'+(cls?' '+cls:'')},gc);c[id]=g;E('ellipse',{cx,cy,rx,ry},g);
+ lines.forEach((s,i)=>E('text',{x:cx,y:cy+4-(lines.length-1)*6+i*12,'text-anchor':'middle',class:i?'':'t'},g,s));return g;}
+
+oval('cu',250,110,85,38,['CONTROL'],'cu');
+box('pc',110,420,60,120,['PC','8-bit']);
+box('add',190,300,40,50,['ADD']);
+box('rom',260,400,140,170,['Instruction Memory','ROM 256 × 16'],null,425);
+box('rf',500,420,160,190,['Register File'],null,436);
+mux('regb',455,465,20,50,[['0',475],['1',505]],true);
+box('alu',0,0,0,0,[]);c.alu.remove();
+{const g=E('g',{class:'c'},gc);c.alu=g;E('path',{d:'M900 420 L1000 445 L1000 545 L900 570 L900 505 L915 492 L900 479 Z'},g);
+ E('text',{x:955,y:498,'text-anchor':'middle',class:'t'},g,'ALU');E('text',{x:906,y:454},g,'IN1');E('text',{x:906,y:539},g,'IN2');
+ E('text',{x:994,y:474,'text-anchor':'end'},g,'res');E('text',{x:994,y:534,'text-anchor':'end'},g,'Z');}
+mux('aluconst',840,500,24,70,[['0',515],['1',555]],true);
+oval('se',780,640,35,15,['sign ext','6 → 16']);
+oval('ze',300,755,35,15,['zero ext','6 → 8']);
+mux('relu',1060,440,24,60,[['0',455],['1',485]],true,'relu');
+box('ram',1150,420,150,180,['Data Memory','RAM 512 × 16'],null,438);
+mux('dws',700,700,24,130,[['0',715],['1',740],['2',765],['3',790],['4',815]],false);
+mux('br',200,700,24,70,[['0',715],['1',755]],false);
+mux('jmp',40,610,24,80,[['1',625],['0',670]],false);
+{const g=E('g',{class:'c'},gc);c.and=g;E('path',{d:'M365 865 H348 A17 17 0 0 0 348 899 H365 Z'},g);E('text',{x:352,y:886,'text-anchor':'middle',class:'mi'},g,'&');}
+// DOT
+DOTROWS.forEach((y,i)=>box('m'+i,800,y,80,36,['4×4 mult','signed'],'ai'));
+box('a9a',940,40,70,40,['ADDER','9-bit'],'ai');box('a9b',940,128,70,40,['ADDER','9-bit'],'ai');
+box('a10',1050,84,70,40,['ADDER','10-bit'],'ai');oval('sx',1190,104,50,15,['sign extend','10 → 16'],'ai');
+// VADD
+VROWS.forEach((y,i)=>box('v'+i,800,y,80,30,['4-bit adder'],'ai'));
+{const g=E('g',{class:'c ai'},gc);c.vbox=g;[0,1,2,3].forEach(i=>{E('rect',{x:1000,y:206+i*38,width:60,height:38,rx:0},g);E('text',{x:1030,y:229+i*38,'text-anchor':'middle',class:'mi'},g,'['+LANES[i]+']');});}
+c.dot=[c.m0,c.m1,c.m2,c.m3,c.a9a,c.a9b,c.a10,c.sx];c.vadd=[c.v0,c.v1,c.v2,c.v3,c.vbox];
+
+/* ---------- labels ---------- */
+const L=[
+ [262,464,'Read Address','g'],[396,476,'Inst[15:0]','g','end'],
+ [504,444,'Read reg a','g'],[504,494,'Read reg b','g'],[504,534,'Write reg','g'],[504,579,'Data write','g'],
+ [656,454,'Read data A','g','end'],[656,544,'Read data B','g','end'],
+ [520,600,'R0 – R7 × 16','g'],
+ [1154,474,'Write Data','g'],[1154,504,'Address','g'],[1154,574,'Data Out','g'],
+ [436,436,'Instr[8:6]'],[436,471,'Instr[5:3]'],[436,501,'Instr[11:9]'],[436,526,'Instr[11:9]'],[436,621,'Instr[11:4]'],[436,636,'Instr[5:0]'],[436,751,'Instr[5:0]'],
+ [1104,496,'Instr[8:0]','','end'],[436,186,'Instr[15:12]'],
+ [1032,489,'x0000','d','end'],[1072,514,'Rs[15]','d','middle'],
+ [156,342,'1','p','end'],
+ [900,14,'DOT unit','a','middle'],[920,204,'VADD unit','a','middle'],
+ [1250,96,'DOTResult','a'],[1070,276,'VADDResult','a'],
+ [728,711,'0 ALU','g'],[1104,736,'1 RELU','d'],[1126,761,'2 RAM','d','end'],
+];
+DOTROWS.forEach((y,i)=>{L.push([757,y+7,'B['+LANES[i]+']','d','middle']);L.push([757,y+23,'A['+LANES[i]+']','d','middle']);});
+VROWS.forEach((y,i)=>{L.push([757,y+5,'B['+LANES[i]+']','d','middle']);L.push([757,y+19,'A['+LANES[i]+']','d','middle']);});
+for(const [x,y,s,k,an] of L)E('text',{x,y,class:'lb'+(k?' '+k:''),'text-anchor':an||'start'},gl,s);
+// clk / reset stubs
+[[140,540,'reset · clk'],[1225,600,'memWrite · clk'],[580,610,'we']].forEach(([x,y,s])=>{E('line',{x1:x,y1:y+14,x2:x,y2:y,stroke:'var(--ink2)','stroke-width':1.2},gl);E('text',{x,y:y+26,'text-anchor':'middle',class:'lb g'},gl,s);});
+[[660,590,'clk · reset']].forEach(([x,y,s])=>{E('line',{x1:x+14,y1:y,x2:x,y2:y,stroke:'var(--ink2)','stroke-width':1.2},gl);E('text',{x:x+18,y:y+4,class:'lb g'},gl,s);});
+// width marks
+const WM=[[205,460,'8'],[290,625,'8'],[380,755,'6'],[600,640,'6'],[825,610,'16'],[488,490,'3'],[600,765,'16'],[680,450,'16'],[690,540,'16'],[1130,500,'9'],
+ [896,38,'8'],[896,82,'8'],[896,126,'8'],[896,170,'8'],[1022,60,'9'],[1022,148,'9'],[1131,104,'10'],[1345,104,'16'],[1230,282,'16'],[940,225,'4'],[1015,600,'16'],[1100,600,'16'],[1130,680,'16'],[110,650,'8'],[880,535,'16']];
+for(const [x,y,n] of WM){const g=E('g',{class:'wm'},gl);E('line',{x1:x-4,y1:y+5,x2:x+4,y2:y-5},g);E('text',{x:x+3,y:y-7},g,n);}
+// junction dots
+[[430,440],[430,475],[430,505],[430,530],[430,625],[430,640],[430,755],[430,480],[180,460],[700,450],[715,540],[730,540],[880,450],[245,345]]
+ .forEach(([x,y])=>E('circle',{cx:x,cy:y,r:3,class:'jd'},gl));
+DOTROWS.forEach(y=>{E('circle',{cx:700,cy:y+26,r:2.5,class:'jd'},gl);E('circle',{cx:715,cy:y+10,r:2.5,class:'jd'},gl);});
+VROWS.forEach(y=>{E('circle',{cx:700,cy:y+22,r:2.5,class:'jd'},gl);E('circle',{cx:715,cy:y+8,r:2.5,class:'jd'},gl);});
+
+/* ---------- control signals at the parts + arms on the control oval ---------- */
+const SIGS=['we','ALUConst','ALUSel','jumpSelect','RegBSel','BEQSignal','DataWriteSel','memWrite'];
+const AT={we:[580,650,'middle'],ALUConst:[852,588,'middle'],ALUSel:[950,590,'middle'],jumpSelect:[52,712,'middle'],RegBSel:[468,558,'middle'],BEQSignal:[430,892,'start'],DataWriteSel:[712,852,'middle'],memWrite:[1225,646,'middle']};
+const tag={};for(const s of SIGS){const [x,y,an]=AT[s];tag[s]=E('text',{x,y,'text-anchor':an,class:'sig'},gs);}
+const ANG=[200,172,145,118,90,62,35,8], arm={};
+SIGS.forEach((s,i)=>{const a=ANG[i]*Math.PI/180,cx=250,cy=110,rx=85,ry=38;
+ const x1=cx+rx*Math.cos(a),y1=cy-ry*Math.sin(a),x2=x1+30*Math.cos(a),y2=y1-30*Math.sin(a);
+ E('line',{x1,y1,x2,y2,class:'arm'},gs);E('path',{d:`M${x2} ${y2} l${-6*Math.cos(a-0.45)} ${6*Math.sin(a-0.45)} M${x2} ${y2} l${-6*Math.cos(a+0.45)} ${6*Math.sin(a+0.45)}`,class:'arm'},gs);
+ const c0=Math.cos(a),an=c0>0.3?'start':c0<-0.3?'end':'middle';
+ arm[s]=E('text',{x:x2+8*Math.cos(a),y:y2-8*Math.sin(a)+(Math.sin(a)>0.6?-2:4),'text-anchor':an,class:'armlb'},gs);});
+
+/* ---------- instructions ---------- */
+const N='0';
+const PCN=['pc_rom','pc_add','one_add','add_br','br_jmp','jmp_pc','rom_bus','bus','i_op'];
+const BR=['i_zext','zext_br','z_and','and_br','beq_in'];
+const RRT=['i_ra','i_rb0','rb_rf','i_wr','rda1','rdb1'];
+const I={
+ ADD:{op:'0000',f:'R',ex:'ADD R5, R4, R3',say:'R5 = R4 + R3',v:{we:1,ALUConst:0,ALUSel:0,jumpSelect:0,RegBSel:0,BEQSignal:0,DataWriteSel:'000',memWrite:0},
+  w:[...PCN,...RRT,'rda2','rda3','rdb2','rdb3','mux_in2','alu_res','dws_rf'],c:['rf','regb','aluconst','alu','dws','pc','add','rom','cu','br','jmp']},
+ SUB:{op:'0001',f:'R',ex:'SUB R1, R2, R3',say:'R1 = R2 − R3',v:{we:1,ALUConst:0,ALUSel:1,jumpSelect:0,RegBSel:0,BEQSignal:0,DataWriteSel:'000',memWrite:0},
+  w:[...PCN,...RRT,'rda2','rda3','rdb2','rdb3','mux_in2','alu_res','dws_rf'],c:['rf','regb','aluconst','alu','dws','pc','add','rom','cu','br','jmp']},
+ ADDI:{op:'0010',f:'I',ex:'ADDI R1, R1, 5',say:'R1 = R1 + 5 (const is sign-extended)',v:{we:1,ALUConst:1,ALUSel:0,jumpSelect:0,RegBSel:'X',BEQSignal:0,DataWriteSel:'000',memWrite:0},
+  w:[...PCN,'i_ra','i_wr','rda1','rda2','rda3','i_imm','se_mux','mux_in2','alu_res','dws_rf'],c:['rf','se','aluconst','alu','dws','pc','add','rom','cu','br','jmp']},
+ LOAD:{op:'0011',f:'M',ex:'LOAD R1, 0',say:'R1 = RAM[0]',v:{we:1,ALUConst:'X',ALUSel:'X',jumpSelect:0,RegBSel:'X',BEQSignal:0,DataWriteSel:'010',memWrite:0},
+  w:[...PCN,'i_addr','ram_out','i_wr','dws_rf'],c:['rf','ram','dws','pc','add','rom','cu','br','jmp']},
+ STORE:{op:'0100',f:'M',ex:'STORE R6, 3',say:'RAM[3] = R6',v:{we:0,ALUConst:'X',ALUSel:'X',jumpSelect:0,RegBSel:1,BEQSignal:0,DataWriteSel:'XXX',memWrite:1},
+  w:[...PCN,'i_rb1','rb_rf','rdb1','rdb2','ram_wd','i_addr'],c:['rf','regb','ram','pc','add','rom','cu','br','jmp']},
+ BEQ:{op:'0101',f:'B',ex:'BEQ R4, R4, 15',say:'if R4 = R4, PC = 15 (zero-extended)',v:{we:0,ALUConst:0,ALUSel:1,jumpSelect:0,RegBSel:1,BEQSignal:1,DataWriteSel:'XXX',memWrite:0},
+  w:[...PCN,...BR,'i_ra','i_rb1','rb_rf','rda1','rda2','rda3','rdb1','rdb2','rdb3','mux_in2'],c:['rf','regb','aluconst','alu','and','ze','pc','add','rom','cu','br','jmp']},
+ J:{op:'0110',f:'J',ex:'J 7',say:'PC = 7 (Instr[11:4])',v:{we:0,ALUConst:'X',ALUSel:'X',jumpSelect:1,RegBSel:'X',BEQSignal:0,DataWriteSel:'XXX',memWrite:0},
+  w:['pc_rom','rom_bus','bus','i_op','i_jaddr','jmp_pc'],c:['pc','rom','cu','jmp']},
+ VADD:{op:'0111',f:'R',ex:'VADD R7, R1, R2',say:'R7 = four 4-bit sums of R1 and R2',v:{we:1,ALUConst:'X',ALUSel:'X',jumpSelect:0,RegBSel:0,BEQSignal:0,DataWriteSel:'011',memWrite:0},
+  w:[...PCN,...RRT,'a_bus','b_bus','vadd_int','vadd_out','dws_rf'],c:['rf','regb','vadd','dws','pc','add','rom','cu','br','jmp'],ai:1},
+ DOT:{op:'1000',f:'R',ex:'DOT R4, R1, R2',say:'R4 = R1 · R2 (4 products added)',v:{we:1,ALUConst:'X',ALUSel:'X',jumpSelect:0,RegBSel:0,BEQSignal:0,DataWriteSel:'100',memWrite:0},
+  w:[...PCN,...RRT,'a_bus','b_bus','dot_int','dot_out','dws_rf'],c:['rf','regb','dot','dws','pc','add','rom','cu','br','jmp'],ai:1},
+ RELU:{op:'1001',f:'U',ex:'RELU R6, R5',say:'R6 = R5 if R5[15] = 0, else 0',v:{we:1,ALUConst:'X',ALUSel:'X',jumpSelect:0,RegBSel:'X',BEQSignal:0,DataWriteSel:'001',memWrite:0},
+  w:[...PCN,'i_ra','i_wr','rda1','rda2','relu_in','relu_zero','relu_out','dws_rf'],c:['rf','relu','dws','pc','add','rom','cu','br','jmp']}
+};
+
+const chips=document.getElementById('chips'),info=document.getElementById('info'),btn={};
+const all=document.createElement('button');all.type='button';all.textContent='All wires';all.setAttribute('aria-pressed','false');all.onclick=()=>pick(null);chips.appendChild(all);
+const sp=document.createElement('span');sp.className='sep';chips.appendChild(sp);
+for(const k in I){const b=document.createElement('button');b.type='button';b.textContent=k;if(I[k].ai)b.className='ai';b.setAttribute('aria-pressed','false');b.onclick=()=>pick(k);chips.appendChild(b);btn[k]=b;}
+
+function cls(id,on){const t=c[id];(Array.isArray(t)?t:[t]).forEach(g=>g.classList.toggle('on',on));}
+function setTxt(el,name,val){el.textContent='';el.append(name+' = ');const v=document.createElementNS(NS,'tspan');v.setAttribute('class','v');v.textContent=val;el.appendChild(v);}
+function pick(k){
+ all.setAttribute('aria-pressed',String(k===null));for(const x in btn)btn[x].setAttribute('aria-pressed',String(x===k));
+ svg.classList.toggle('all',k===null);svg.classList.toggle('dim',k!==null);
+ const d=k?I[k]:null,on=new Set(d?d.w:[]);
+ for(const id in w)w[id].classList.toggle('on',on.has(id));
+ for(const id in c)cls(id,!!d&&d.c.includes(id));
+ for(const s of SIGS){
+  if(!d){tag[s].textContent=s;tag[s].classList.remove('off');arm[s].textContent=s;arm[s].classList.remove('off');continue;}
+  const v=String(d.v[s]),off=v==='0'||v.includes('X')||v==='000';
+  setTxt(tag[s],s,v);tag[s].classList.toggle('off',off);setTxt(arm[s],s,v);arm[s].classList.toggle('off',off);}
+ info.innerHTML=d?`<b>${d.ex}</b><span class="say">${d.say}</span><span class="mono" style="color:var(--muted)">opcode ${d.op}</span>`:'<span class="say">Every wire in the drawing, coloured by what it carries. Pick an instruction to see its path.</span>';
+ document.querySelectorAll('#ctab tbody tr').forEach(r=>r.classList.toggle('sel',r.dataset.k===k));
+}
+
+/* ---------- control table ---------- */
+let h='<thead><tr><th>Instr</th><th>Opcode</th>'+SIGS.map(s=>`<th>${s}</th>`).join('')+'</tr></thead><tbody>';
+for(const k in I){h+=`<tr data-k="${k}"><td class="op">${k}</td><td class="c">${I[k].op}</td>`+SIGS.map(s=>{const v=String(I[k].v[s]);return `<td class="c ${v.includes('X')?'x':(v!=='0'&&v!=='000')?'one':''}">${v}</td>`;}).join('')+'</tr>';}
+document.getElementById('ctab').innerHTML=h+'</tbody>';
+document.getElementById('ctab').addEventListener('click',e=>{const r=e.target.closest('tr[data-k]');if(r)pick(r.dataset.k);});
+
+/* ---------- formats ---------- */
+const FC={op:'var(--ctrl)',rd:'var(--inst)',rs:'var(--data)',rt:'var(--relu)',im:'var(--pc)'};
+const F=[['R-type','ADD, SUB, VADD, DOT',[[4,'op','opcode'],[3,'rd','Rd 11:9'],[3,'rs','Rs 8:6'],[3,'rt','Rt 5:3'],[3,'x','unused']]],
+ ['I-type','ADDI',[[4,'op','opcode'],[3,'rd','Rd 11:9'],[3,'rs','Rs 8:6'],[6,'im','const 5:0']]],
+ ['LOAD / STORE','',[[4,'op','opcode'],[3,'rd','Rd 11:9'],[9,'im','address 8:0']]],
+ ['BEQ','',[[4,'op','opcode'],[3,'rd','Rs 11:9'],[3,'rs','Rt 8:6'],[6,'im','address 5:0']]],
+ ['J','',[[4,'op','opcode'],[8,'im','address 11:4'],[4,'x','unused']]],
+ ['RELU','',[[4,'op','opcode'],[3,'rd','Rd 11:9'],[3,'rs','Rs 8:6'],[6,'x','unused']]]];
+document.getElementById('fmts').innerHTML=F.map(([n,s,fs])=>`<div class="fr"><div class="nm">${n} ${s?`<span>· ${s}</span>`:''}</div><div class="bits">${fs.map(([b,k,t])=>`<div class="${k==='x'?'x':''}" style="--n:${b};--bc:${FC[k]||'transparent'}" title="${t}">${t}</div>`).join('')}</div></div>`).join('');
+
+/* ---------- entities ---------- */
+const EN=[
+ ['vadd_unit',true,[['A','in','16'],['B','in','16'],['VADDResult','out','16']]],
+ ['dot_unit',true,[['A','in','16'],['B','in','16'],['DOTResult','out','16']]],
+ ['tb_vadd · tb_dot · tb_processor',true,[['(no ports)','','']]],
+ ['Processor',false,[['clk, reset','in','1'],['PCOut','out','8'],['Result','out','16']]],
+ ['control_unit',false,[['Opcode','in','4'],['we, ALUConst, ALUSel','out','1'],['jumpSelect, RegBSel','out','1'],['BEQSignal, memWrite','out','1'],['DataWriteSel','out','3']]],
+ ['register_file',false,[['clk, reset, we','in','1'],['ReadRegA, ReadRegB','in','3'],['WriteReg','in','3'],['DataWrite','in','16'],['ReadDataA, ReadDataB','out','16']]],
+ ['ALU',false,[['IN1, IN2','in','16'],['ALUSel','in','1'],['res','out','16'],['Z','out','1']]],
+ ['relu_unit',false,[['Rs','in','16'],['RELUResult','out','16']]],
+ ['instruction_rom',false,[['ReadAddress','in','8'],['Inst','out','16']]],
+ ['data_ram',false,[['clk, memWrite','in','1'],['Address','in','9'],['WriteData','in','16'],['DataOut','out','16']]]];
+document.getElementById('ents').innerHTML=EN.map(([n,m3,ps])=>`<div class="ent${m3?' m3':''}"><h3>${n}${n.includes('tb_')?'':'.vhd'}</h3><div class="who">${m3?'Member 3':n==='Processor'?'top level: connects every box':'Phase 2 · team'}</div><div class="ports">${ps.map(([p,d,b])=>`<span>${p}</span><span class="${d}">${d}</span><span class="wd">${b?b+' bit'+(b==='1'?'':'s'):''}</span>`).join('')}</div></div>`).join('');
+
+pick('DOT');
+})();
+</script>
+
+</body></html>
